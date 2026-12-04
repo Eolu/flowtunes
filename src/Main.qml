@@ -24,20 +24,21 @@ ApplicationWindow {
     readonly property color muted: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.68)
     readonly property color line: theme.colors.selection
 
-    // The genres by what they're called. Flow knows what each sounds like.
+    // The names the shipped genres.json carries, so the catalogs keep
+    // translating them. A custom name has no entry and shows as written.
     readonly property var genreNames: ({
-        "lofi": qsTr("Lo-fi"),
-        "ambient": qsTr("Ambient"),
-        "synthwave": qsTr("Synthwave"),
-        "deephouse": qsTr("Deep House"),
-        "techno": qsTr("Techno"),
-        "dnb": qsTr("Drum & Bass"),
-        "jazz": qsTr("Jazz"),
-        "classical": qsTr("Classical"),
-        "downtempo": qsTr("Downtempo"),
-        "postrock": qsTr("Post-Rock"),
-        "acoustic": qsTr("Acoustic"),
-        "cinematic": qsTr("Cinematic")
+        "Lo-fi": qsTr("Lo-fi"),
+        "Ambient": qsTr("Ambient"),
+        "Synthwave": qsTr("Synthwave"),
+        "Deep House": qsTr("Deep House"),
+        "Techno": qsTr("Techno"),
+        "Drum & Bass": qsTr("Drum & Bass"),
+        "Jazz": qsTr("Jazz"),
+        "Classical": qsTr("Classical"),
+        "Downtempo": qsTr("Downtempo"),
+        "Post-Rock": qsTr("Post-Rock"),
+        "Acoustic": qsTr("Acoustic"),
+        "Cinematic": qsTr("Cinematic")
     })
 
     // A music model is there to play with: running, starting, or set up and
@@ -79,6 +80,11 @@ ApplicationWindow {
     }
     function move(by) {
         chosen = (chosen + by + flow.genres.length) % flow.genres.length
+    }
+    // A genre's name as the catalogs translate it, or as the file writes it.
+    function genreLabel(id) {
+        const name = win.flow.genreName(id)
+        return win.genreNames[name] || name
     }
     // Written as the language writes numbers, which is why it's handed over.
     function gigabytes(bytes, language) {
@@ -522,7 +528,7 @@ ApplicationWindow {
                             font.pixelSize: 18
                             font.weight: tile.current ? Font.DemiBold : Font.Normal
                             color: tile.current || tile.flowing ? theme.accent : theme.foreground
-                            text: win.genreNames[tile.modelData] || tile.modelData
+                            text: win.genreLabel(tile.modelData)
                         }
                         // The genre that's playing, while another is picked.
                         Rectangle {
@@ -558,7 +564,7 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 font.pixelSize: 44
                 font.weight: Font.Bold
-                text: win.genreNames[win.flow.genre] || ""
+                text: win.genreLabel(win.flow.genre)
             }
             // Sung, or only played: what the tunes made from here on are.
             Item {
@@ -1105,6 +1111,33 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+    }
+
+    // A genres file that can't be loaded is said over the window, since the
+    // picker has no tiles to explain it.
+    Rectangle {
+        visible: backend.genresError !== ""
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: 16
+        width: Math.min(parent.width - 64, 760)
+        height: genresErrorLabel.implicitHeight + 20
+        radius: theme.radius
+        color: theme.background
+        border.width: 1
+        border.color: theme.colors.red
+        z: 100
+
+        Label {
+            id: genresErrorLabel
+            width: parent.width - 20
+            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: 13
+            color: theme.colors.red
+            text: backend.genresError
         }
     }
 }

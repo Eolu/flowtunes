@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -8,8 +9,8 @@ class QRandomGenerator;
 
 // What Flowtunes plays: each genre is a description of its sound and a
 // handful of turns it can take, so one tune differs from the next while the
-// genre stays itself. `name` is what its folder of tunes is called; the names
-// shown are in Main.qml, where they're translated.
+// genre stays itself. `name` is what its folder of tunes is called; the
+// window shows its translation where one exists.
 struct Genre {
     QString id;
     QString name;
@@ -23,6 +24,18 @@ struct Genre {
 };
 
 namespace Genres {
+
+// Where the user's genres file is: $XDG_CONFIG_HOME/flowtunes/genres.json.
+QString configPath();
+
+// Loads the user's genres. On first run the shipped defaults are written
+// there. Returns false and describes the problem in `error` when the file
+// can't be read or isn't valid.
+bool load(QString *error = nullptr);
+
+// Replaces the genres with the ones in `json`. Used by load and the tests;
+// the previous list stays in place when the document is invalid.
+bool parse(const QByteArray &json, QString *error = nullptr);
 
 const QList<Genre> &all();
 QStringList ids();
