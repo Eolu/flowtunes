@@ -46,9 +46,8 @@ int main(int argc, char *argv[]) {
     backend.setGenresError(genresError);
     // `flowtunes jazz` plays jazz from the start, by a genre's id or its name.
     if (const QString wanted = app.arguments().value(1); !wanted.isEmpty())
-        for (const Genre &genre : Genres::all())
-            if (genre.id.compare(wanted, Qt::CaseInsensitive) == 0 || genre.name.compare(wanted, Qt::CaseInsensitive) == 0)
-                backend.setInitialGenre(genre.id);
+        if (const QString id = Genres::resolve(wanted); !id.isEmpty())
+            backend.setInitialGenre(id);
 
     // Quitting stops the music models nothing else uses. A window drawn
     // offscreen leaves the user's models alone.

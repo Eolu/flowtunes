@@ -241,6 +241,16 @@ QString name(const QString &id) {
     return {};
 }
 
+QString resolve(const QString &wanted) {
+    for (const Genre &genre : all())
+        if (genre.id.compare(wanted, Qt::CaseInsensitive) == 0)
+            return genre.id;
+    for (const Genre &genre : all())
+        if (genre.name.compare(wanted, Qt::CaseInsensitive) == 0)
+            return genre.id;
+    return {};
+}
+
 QString caption(const QString &id, QRandomGenerator &random, bool lyrics) {
     for (const Genre &genre : all()) {
         if (genre.id != id)

@@ -41,6 +41,10 @@ const QList<Genre> &all();
 QStringList ids();
 bool has(const QString &id);
 QString name(const QString &id);
+// The genre id `flowtunes <genre>` asked for: an exact id first, then a
+// name, so a custom name can't redirect an existing id. Empty when neither
+// matches.
+QString resolve(const QString &wanted);
 // What the music model is asked for: the genre's sound with two of its
 // turns, without a voice, or with lyrics as a song of the genre with one.
 QString caption(const QString &id, QRandomGenerator &random, bool lyrics = false);

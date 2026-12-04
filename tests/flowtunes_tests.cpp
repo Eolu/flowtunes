@@ -386,6 +386,23 @@ private slots:
         QCOMPARE(Genres::ids(), before);
     }
 
+    void aNameDoesNotRedirectAnId() {
+        const QByteArray json = R"({"genres":[
+            {"id":"chill","name":"lofi","sound":"s","turns":["a","b"]},
+            {"id":"lofi","name":"Lo Fi","sound":"s","turns":["a","b"]}
+        ]})";
+        QString error;
+        QVERIFY2(Genres::parse(json, &error), qPrintable(error));
+
+        // An id wins over a name, including when the name belongs to another
+        // genre and the match ignores case.
+        QCOMPARE(Genres::resolve("lofi"), QString("lofi"));
+        QCOMPARE(Genres::resolve("LOFI"), QString("lofi"));
+        QCOMPARE(Genres::resolve("chill"), QString("chill"));
+        QCOMPARE(Genres::resolve("Lo Fi"), QString("lofi"));
+        QCOMPARE(Genres::resolve("missing"), QString());
+    }
+
     void modelsFindTheMusicModel() {
         const auto status = [](const QString &kind, const QString &unit) {
             return QJsonObject{{"models", QJsonObject{{"m", QJsonObject{{"kind", kind}, {"name", "M"}, {"unit", unit},
@@ -1255,6 +1272,91 @@ private slots:
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void aSmallListWrapsAndCustomNamesShow() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeServer server;
+        server.sound = m_tone;
+        engineWith(dir.path() + "/engine-state", "active", server.origin());
+
+        const QByteArray json = R"({"genres":[
+            {"id":"custom","name":"constructor","sound":"s","turns":["a","b"]},
+            {"id":"two","name":"Two","sound":"s","turns":["a","b"]},
+            {"id":"three","name":"Three","sound":"s","turns":["a","b"]}
+        ]})";
+        QString error;
+        QVERIFY2(Genres::parse(json, &error), qPrintable(error));
+
+        Backend backend({dir.path() + "/engine-state", dir.path() + "/engine-state/key", fakeEngine(dir.path()), dir.path() + "/music", {}});
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        // Up from the first of three wraps to the last, rather than below zero.
+        QCOMPARE(window->property("chosen").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(window->property("chosen").toInt(), 2);
+
+        // A name that is also an inherited object property still shows itself.
+        auto *tile = item(item(window->contentItem(), "picker"), "genre-custom");
+        QVERIFY(tile);
+        QCOMPARE(item(tile, "genre-name")->property("text").toString(), QString("constructor"));
+    }
+
+    void aLongListScrollsToTheChosenGenre() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeServer server;
+        server.sound = m_tone;
+        engineWith(dir.path() + "/engine-state", "active", server.origin());
+
+        QJsonArray genres;
+        for (int i = 0; i < 40; ++i) {
+            const QString id = QString("g%1").arg(i);
+            genres.append(QJsonObject{{"id", id}, {"name", id}, {"sound", "s"},
+                                      {"turns", QJsonArray{QString("a"), QString("b")}}});
+        }
+        QString error;
+        QVERIFY2(Genres::parse(QJsonDocument(QJsonObject{{"genres", genres}}).toJson(), &error), qPrintable(error));
+
+        Backend backend({dir.path() + "/engine-state", dir.path() + "/engine-state/key", fakeEngine(dir.path()), dir.path() + "/music", {}});
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto *scroll = item(window->contentItem(), "genre-scroll");
+        QVERIFY(scroll);
+        auto *content = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        QTRY_VERIFY(content->property("contentHeight").toDouble() > scroll->height());
+
+        // Moving to a tile below the fold brings it into view.
+        QCOMPARE(window->property("chosen").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(window->property("chosen").toInt(), 36);
+        QTRY_VERIFY(content->property("contentY").toDouble() > 0);
     }
 
     void windowPicksAGenreAndPlaysIt() {

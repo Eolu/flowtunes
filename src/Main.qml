@@ -66,12 +66,17 @@ ApplicationWindow {
     readonly property bool choosing: picking || flow.genre === ""
     // The genre the keyboard is on.
     property int chosen: Math.max(0, flow.genres.indexOf(flow.lastGenre))
+    onChosenChanged: Qt.callLater(win.revealChosen)
+    onWidthChanged: Qt.callLater(win.revealChosen)
+    onHeightChanged: Qt.callLater(win.revealChosen)
     property bool paused: false
     readonly property TunePlayer player: playerLoader.item as TunePlayer
     // No tune to play yet: the first one, or the next after a skip, is on its way.
     readonly property bool waiting: flow.genre !== "" && flow.track.toString() === "" && flow.error === ""
 
     function pick(index) {
+        if (index < 0 || index >= flow.genres.length)
+            return
         chosen = index
         paused = false
         picking = false
@@ -79,12 +84,30 @@ ApplicationWindow {
         flow.play(flow.genres[index])
     }
     function move(by) {
-        chosen = (chosen + by + flow.genres.length) % flow.genres.length
+        const count = flow.genres.length
+        if (count === 0)
+            return
+        chosen = ((chosen + by) % count + count) % count
+    }
+    // Keep the selected tile in the visible part of a long genre list.
+    function revealChosen() {
+        if (!genreScroll || !genreScroll.contentItem || !tiles)
+            return
+        const view = genreScroll.contentItem
+        if (view.height <= 0 || chosen < 0 || chosen >= tiles.children.length)
+            return
+        const tile = tiles.children[chosen]
+        const top = tile.y
+        const bottom = top + tile.height
+        if (top < view.contentY)
+            view.contentY = top
+        else if (bottom > view.contentY + view.height)
+            view.contentY = bottom - view.height
     }
     // A genre's name as the catalogs translate it, or as the file writes it.
     function genreLabel(id) {
         const name = win.flow.genreName(id)
-        return win.genreNames[name] || name
+        return Object.prototype.hasOwnProperty.call(win.genreNames, name) ? win.genreNames[name] : name
     }
     // Written as the language writes numbers, which is why it's handed over.
     function gigabytes(bytes, language) {
@@ -482,6 +505,8 @@ ApplicationWindow {
             visible: win.usable && win.choosing
             anchors.centerIn: parent
             spacing: 10
+            onVisibleChanged: if (visible) Qt.callLater(win.revealChosen)
+            Component.onCompleted: Qt.callLater(win.revealChosen)
 
             Label {
                 Layout.alignment: Qt.AlignHCenter
@@ -496,53 +521,65 @@ ApplicationWindow {
                 color: win.muted
                 text: qsTr("Pick a genre, and the music never stops.")
             }
-            GridLayout {
-                id: tiles
+            ScrollView {
+                id: genreScroll
+                objectName: "genre-scroll"
                 Layout.alignment: Qt.AlignHCenter
-                columns: win.width < 900 ? 3 : 4
-                columnSpacing: 12
-                rowSpacing: 12
+                Layout.preferredWidth: Math.min(tiles.implicitWidth, win.width - 48)
+                Layout.preferredHeight: Math.min(tiles.implicitHeight, Math.max(180, win.height - 300))
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-                Repeater {
-                    model: win.flow.genres
-                    delegate: Rectangle {
-                        id: tile
-                        required property int index
-                        required property string modelData
-                        readonly property bool current: win.chosen === index
-                        readonly property bool flowing: win.flow.genre === modelData
-                        objectName: "genre-" + modelData
-                        Layout.preferredWidth: 196
-                        Layout.preferredHeight: 84
-                        radius: theme.radius
-                        // Dark enough to read on, clear enough for the aurora to show through.
-                        color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, current ? 0.9 : 0.66)
-                        border.width: current ? 2 : 1
-                        border.color: current ? theme.accent : win.line
+                GridLayout {
+                    id: tiles
+                    width: genreScroll.width
+                    columns: win.width < 900 ? 3 : 4
+                    columnSpacing: 12
+                    rowSpacing: 12
 
-                        Label {
-                            anchors.centerIn: parent
-                            width: parent.width - 24
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                            font.pixelSize: 18
-                            font.weight: tile.current ? Font.DemiBold : Font.Normal
-                            color: tile.current || tile.flowing ? theme.accent : theme.foreground
-                            text: win.genreLabel(tile.modelData)
+                    Repeater {
+                        model: win.flow.genres
+                        delegate: Rectangle {
+                            id: tile
+                            required property int index
+                            required property string modelData
+                            readonly property bool current: win.chosen === index
+                            readonly property bool flowing: win.flow.genre === modelData
+                            objectName: "genre-" + modelData
+                            Layout.preferredWidth: 196
+                            Layout.preferredHeight: 84
+                            radius: theme.radius
+                            // Dark enough to read on, clear enough for the aurora to show through.
+                            color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, current ? 0.9 : 0.66)
+                            border.width: current ? 2 : 1
+                            border.color: current ? theme.accent : win.line
+
+                            Label {
+                                objectName: "genre-name"
+                                anchors.centerIn: parent
+                                width: parent.width - 24
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                font.pixelSize: 18
+                                font.weight: tile.current ? Font.DemiBold : Font.Normal
+                                color: tile.current || tile.flowing ? theme.accent : theme.foreground
+                                text: win.genreLabel(tile.modelData)
+                            }
+                            // The genre that's playing, while another is picked.
+                            Rectangle {
+                                visible: tile.flowing
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 14
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: theme.accent
+                            }
+                            HoverHandler { onHoveredChanged: if (hovered) win.chosen = tile.index }
+                            TapHandler { onTapped: win.pick(tile.index) }
                         }
-                        // The genre that's playing, while another is picked.
-                        Rectangle {
-                            visible: tile.flowing
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 14
-                            width: 6
-                            height: 6
-                            radius: 3
-                            color: theme.accent
-                        }
-                        HoverHandler { onHoveredChanged: if (hovered) win.chosen = tile.index }
-                        TapHandler { onTapped: win.pick(tile.index) }
                     }
                 }
             }
